@@ -1,0 +1,19 @@
+{
+  "state": "Battery-Priority",
+  "reason": "Pre-emptive switch \u2014 cloud cover 100%, rain probability 95%.",
+  "battery_soc_pct": 5.4,
+  "weather": {
+    "cloud_cover_pct": 100,
+    "precipitation_mm": 0.0,
+    "rain_probability_pct": 95,
+    "is_daylight": true,
+    "minutes_to_sunset": 555,
+    "sunset_time": "2026-07-17T19:06",
+    "fetched_at": "2026-07-17T09:51:29.086194",
+    "source": "live"
+  },
+  "last_fault": "Normal",
+  "updated_at": "2026-07-17T09:57:22.978617",
+  "state_changed_this_tick": true,
+  "manual_override": false
+}

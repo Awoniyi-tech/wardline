@@ -1,0 +1,32 @@
+﻿
+# Secrets and Environments
+.env
+.env.local
+.env.*
+venv/
+env/
+ENV/
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.class
+*.sqlite3
+*.db
+
+# Node
+node_modules/
+dist/
+build/
+
+# Mac
+.DS_Store
+
+# User Data / Large Files
+uploads/
+data/
+*.zip
+*.tar.gz
+*.pdf
+*.log

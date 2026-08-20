@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wardline — Microgrid Fault Diagnosis & Protection</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:            #0F1720;
+    --panel:         #16212C;
+    --panel-raised:  #1B2833;
+    --line:          #2A3F52;
+    --line-soft:     #22323F;
+    --text:          #E7EDF2;
+    --text-muted:    #7C8A99;
+    --amber:         #E8A33D;
+    --amber-dim:     #6B5527;
+    --red:           #D64545;
+    --red-dim:       #4A2426;
+    --green:         #4C9F70;
+    --green-dim:     #234433;
+    --radius: 10px;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:
+      radial-gradient(1200px 700px at 15% -10%, #172230 0%, transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:'IBM Plex Sans', system-ui, sans-serif;
+    line-height:1.5;
+    min-height:100vh;
+  }
+  .mono{ font-family:'IBM Plex Mono', monospace; }
+  a{ color:var(--amber); }
+
+  /* ---- Layout shell ---- */
+  .wrap{ max-width:1180px; margin:0 auto; padding:28px 20px 60px; }
+
+  /* ---- Header ---- */
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding-bottom:22px; border-bottom:1px solid var(--line-soft); margin-bottom:26px;
+    flex-wrap:wrap; gap:14px;
+  }
+  .brand{ display:flex; align-items:center; gap:12px; }
+  .brand svg{ flex:none; }
+  .brand h1{
+    font-size:22px; margin:0; letter-spacing:0.01em; font-weight:700;
+  }
+  .brand p{ margin:2px 0 0; font-size:12.5px; color:var(--text-muted); }
+  .status-pill{
+    display:flex; align-items:center; gap:8px;
+    background:var(--panel); border:1px solid var(--line);
+    padding:7px 13px; border-radius:99px; font-size:12.5px; color:var(--text-muted);
+  }
+  .dot{ width:8px; height:8px; border-radius:50%; background:var(--text-muted); }
+  .dot.on{ background:var(--green); box-shadow:0 0 0 3px var(--green-dim); animation:pulse 1.8s infinite; }
+  .dot.fault{ background:var(--red); box-shadow:0 0 0 3px var(--red-dim); animation:pulse 1.1s infinite; }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:0.45;} }
+
+  /* ---- One-line diagram (signature element) ---- */
+  .diagram-panel{
+    background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+    padding:22px 18px 10px; margin-bottom:20px; overflow-x:auto;
+  }
+  .diagram-panel h2{ font-size:12px; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted); margin:0 0 14px 4px; font-weight:600; }
+  #sld{ display:block; min-width:640px; margin:0 auto; }
+  .sld-line{ stroke:var(--line); stroke-width:2; fill:none; }
+  .sld-flow{ stroke:var(--amber); stroke-width:2; fill:none; stroke-dasharray:6 8; opacity:0.85; animation:flow 1.4s linear infinite; }
+  @keyframes flow{ to{ stroke-dashoffset:-28; } }
+  .sld-box{ fill:var(--panel-raised); stroke:var(--line); stroke-width:1.5; transition:stroke .3s, filter .3s; }
+  .sld-box.active{ stroke:var(--red); filter:drop-shadow(0 0 10px rgba(214,69,69,0.55)); }
+  .sld-label{ fill:var(--text); font-family:'IBM Plex Mono',monospace; font-size:11px; }
+  .sld-sub{ fill:var(--text-muted); font-family:'IBM Plex Mono',monospace; font-size:9.5px; }
+  .sld-node{ fill:var(--line); }
+  .sld-node.active{ fill:var(--red); }
+
+  /* ---- Cards grid ---- */
+  .grid3{ display:grid; grid-template-columns:1.1fr 1fr 1fr; gap:16px; margin-bottom:16px; }
+  @media (max-width:860px){ .grid3{ grid-template-columns:1fr; } }
+  .card{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:18px; }
+  .card h3{ font-size:11px; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted); margin:0 0 14px; font-weight:600; }
+
+  .fault-name{ font-size:24px; font-weight:700; margin:0 0 4px; }
+  .fault-name.ok{ color:var(--green); }
+  .fault-name.bad{ color:var(--red); }
+  .confidence-track{ background:var(--line-soft); border-radius:99px; height:8px; margin:10px 0 16px; overflow:hidden; }
+  .confidence-fill{ height:100%; border-radius:99px; background:var(--amber); transition:width .5s ease; }
+  .prob-row{ display:flex; align-items:center; gap:8px; font-size:12px; margin-bottom:6px; }
+  .prob-row .lbl{ width:110px; color:var(--text-muted); flex:none; }
+  .prob-row .track{ flex:1; background:var(--line-soft); height:5px; border-radius:99px; overflow:hidden; }
+  .prob-row .fill{ height:100%; background:var(--line); border-radius:99px; }
+  .prob-row .val{ width:38px; text-align:right; flex:none; color:var(--text-muted); }
+
+  .strategy-mode{ display:inline-block; padding:4px 10px; border-radius:6px; background:var(--amber-dim); color:var(--amber); font-size:12px; font-weight:600; margin-bottom:10px; }
+  .strategy-action{ font-size:13.5px; color:var(--text); margin:0 0 14px; line-height:1.55; }
+  .strategy-rates{ display:flex; gap:14px; }
+  .rate{ flex:1; background:var(--panel-raised); border-radius:8px; padding:10px 12px; }
+  .rate .n{ font-size:18px; font-weight:600; }
+  .rate .l{ font-size:10.5px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em; }
+
+  .sensor-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px 14px; }
+  .sensor-item{ display:flex; justify-content:space-between; border-bottom:1px dashed var(--line-soft); padding-bottom:6px; font-size:12.5px; }
+  .sensor-item .k{ color:var(--text-muted); }
+
+  /* ---- Timeline strip ---- */
+  .timeline-panel{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:16px 18px; margin-bottom:20px; }
+  .timeline-panel h3{ font-size:11px; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted); margin:0 0 12px; font-weight:600; }
+  #timeline{ display:flex; gap:3px; align-items:flex-end; height:34px; }
+  .tick{ flex:1; border-radius:2px; min-width:3px; background:var(--line-soft); transition:background .2s; }
+
+  /* ---- Control panel ---- */
+  .control-panel{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:18px; margin-bottom:20px; }
+  .tabs{ display:flex; gap:6px; margin-bottom:16px; flex-wrap:wrap; }
+  .tab{ background:var(--panel-raised); border:1px solid var(--line); color:var(--text-muted); padding:8px 14px; border-radius:7px; font-size:13px; cursor:pointer; }
+  .tab.active{ color:var(--text); border-color:var(--amber); background:var(--amber-dim); }
+
+  .demo-controls{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .btn{ border:none; border-radius:7px; padding:9px 16px; font-size:13.5px; font-weight:600; cursor:pointer; }
+  .btn-primary{ background:var(--amber); color:#241a08; }
+  .btn-ghost{ background:var(--panel-raised); color:var(--text); border:1px solid var(--line); }
+  .speed-group{ display:flex; gap:6px; align-items:center; margin-left:auto; }
+  .speed-btn{ background:var(--panel-raised); border:1px solid var(--line); color:var(--text-muted); padding:7px 11px; border-radius:6px; font-size:12px; cursor:pointer; }
+  .speed-btn.active{ color:var(--amber); border-color:var(--amber); }
+  .speed-custom{ display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text-muted); }
+  .speed-custom input{ width:52px; background:var(--panel-raised); border:1px solid var(--line); border-radius:6px; color:var(--text); padding:6px 8px; font-family:'IBM Plex Mono',monospace; }
+
+  .manual-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:14px; }
+  @media (max-width:760px){ .manual-grid{ grid-template-columns:repeat(2,1fr); } }
+  .field label{ display:block; font-size:11px; color:var(--text-muted); margin-bottom:5px; font-family:'IBM Plex Mono',monospace; }
+  .field input{ width:100%; background:var(--panel-raised); border:1px solid var(--line); border-radius:6px; color:var(--text); padding:8px 10px; font-family:'IBM Plex Mono',monospace; font-size:13px; }
+
+  .api-row{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .api-row input{ flex:1; min-width:220px; background:var(--panel-raised); border:1px solid var(--line); border-radius:7px; color:var(--text); padding:9px 12px; font-family:'IBM Plex Mono',monospace; font-size:13px; }
+  .api-note{ font-size:11.5px; color:var(--text-muted); margin-top:8px; }
+  .pane{ display:none; }
+  .pane.active{ display:block; }
+
+  footer{ margin-top:30px; padding-top:18px; border-top:1px solid var(--line-soft); display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:12px; color:var(--text-muted); }
+  .chips{ display:flex; gap:8px; flex-wrap:wrap; }
+  .chip{ background:var(--panel); border:1px solid var(--line); padding:4px 10px; border-radius:99px; font-size:11px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+        <rect width="34" height="34" rx="8" fill="#1B2833" stroke="#2A3F52"/>
+        <path d="M9 22 L14 12 L17 17 L20 10 L25 22" stroke="#E8A33D" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <h1>Wardline</h1>
+        <p>Fault diagnosis &amp; protection for grid-connected PV microgrids</p>
+      </div>
+    </div>
+    <div class="status-pill">
+      <span class="dot on" id="statusDot"></span>
+      <span id="statusText">Paused — showing example reading</span>
+    </div>
+  </header>
+
+  <!-- SIGNATURE: live single-line diagram -->
+  <div class="diagram-panel">
+    <h2>System single-line diagram</h2>
+    <svg id="sld" viewBox="0 0 900 200" width="900" height="200">
+      <!-- lines -->
+      <path class="sld-line" d="M120,100 H230"/>
+      <path class="sld-flow" id="flow1" d="M120,100 H230"/>
+      <path class="sld-line" d="M330,100 H430"/>
+      <path class="sld-flow" id="flow2" d="M330,100 H430"/>
+      <path class="sld-line" d="M530,100 H620"/>
+      <path class="sld-flow" id="flow3" d="M530,100 H620"/>
+      <path class="sld-line" d="M720,100 H800"/>
+      <path class="sld-flow" id="flow4" d="M720,100 H800"/>
+      <path class="sld-line" d="M475,140 V180 H475"/>
+      <path class="sld-line" d="M380,140 V160 H570 V140"/>
+
+      <!-- PV array -->
+      <g id="node-pv">
+        <rect class="sld-box" x="40" y="70" width="80" height="60" rx="6"/>
+        <path d="M55,95 h20 M55,105 h20 M55,115 h20 M75,90 v30 M95,90 v30" stroke="#7C8A99" stroke-width="1.4"/>
+        <text class="sld-label" x="80" y="146" text-anchor="middle">PV ARRAY</text>
+      </g>
+
+      <!-- Sensor tap -->
+      <g id="node-sensor">
+        <circle class="sld-node" cx="380" cy="160" r="5"/>
+        <text class="sld-sub" x="380" y="180" text-anchor="middle">SENSOR</text>
+      </g>
+
+      <!-- Inverter -->
+      <g id="node-inverter">
+        <rect class="sld-box" x="230" y="70" width="100" height="60" rx="6"/>
+        <path d="M250,100 h20 M280,90 l-8,20 M290,90 l8,20" stroke="#7C8A99" stroke-width="1.4" fill="none"/>
+        <text class="sld-label" x="280" y="146" text-anchor="middle">INVERTER</text>
+      </g>
+
+      <!-- Battery tap -->
+      <g id="node-battery">
+        <rect class="sld-box" x="450" y="140" width="50" height="30" rx="4"/>
+        <text class="sld-sub" x="475" y="188" text-anchor="middle">BATTERY</text>
+      </g>
+
+      <!-- AC bus -->
+      <g id="node-bus">
+        <rect class="sld-box" x="430" y="85" width="100" height="30" rx="6"/>
+        <text class="sld-label" x="480" y="105" text-anchor="middle" font-size="10">AC BUS</text>
+      </g>
+
+      <!-- Grid anomaly node -->
+      <g id="node-grid">
+        <rect class="sld-box" x="620" y="70" width="100" height="60" rx="6"/>
+        <path d="M655,85 v14 l10,-8 v18 l10,-8" stroke="#7C8A99" stroke-width="1.4" fill="none"/>
+        <text class="sld-label" x="670" y="146" text-anchor="middle">GRID TIE</text>
+      </g>
+
+      <!-- Utility -->
+      <g>
+        <path d="M800,70 L820,100 L800,130" class="sld-line" stroke-linejoin="round"/>
+        <line x1="800" y1="70" x2="800" y2="130" class="sld-line"/>
+        <text class="sld-sub" x="810" y="146" text-anchor="middle">UTILITY</text>
+      </g>
+    </svg>
+  </div>
+
+  <!-- Instrument cluster -->
+  <div class="grid3">
+    <div class="card">
+      <h3>Fault diagnosis</h3>
+      <p class="fault-name ok" id="faultName">Normal</p>
+      <p class="mono" style="font-size:11.5px;color:var(--text-muted);margin:0 0 10px" id="faultMeta">confidence 96%</p>
+      <div class="confidence-track"><div class="confidence-fill" id="confFill" style="width:96%"></div></div>
+      <div id="probList"></div>
+    </div>
+
+    <div class="card">
+      <h3>Recommended strategy</h3>
+      <span class="strategy-mode" id="stratMode">Optimal</span>
+      <p class="strategy-action" id="stratAction">Aggressive battery use. Maximize solar utilisation. Minimize grid import.</p>
+      <div class="strategy-rates">
+        <div class="rate"><div class="n mono" id="chargeRate">1.0</div><div class="l">Charge rate</div></div>
+        <div class="rate"><div class="n mono" id="dischargeRate">1.0</div><div class="l">Discharge rate</div></div>
+        <div class="rate"><div class="n mono" id="gridTol">0.3</div><div class="l">Grid tolerance</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Sensor readout</h3>
+      <div class="sensor-grid mono" id="sensorGrid"></div>
+    </div>
+  </div>
+
+  <div class="timeline-panel">
+    <h3>Recent fault history <span style="float:right; font-weight:400; text-transform:none; letter-spacing:0" id="historyCount"></span></h3>
+    <div id="timeline"></div>
+  </div>
+
+  <div class="control-panel">
+    <div class="tabs">
+      <div class="tab active" data-pane="demo">Live demo stream</div>
+      <div class="tab" data-pane="manual">Test a reading</div>
+      <div class="tab" data-pane="api">Connect live API</div>
+    </div>
+
+    <div class="pane active" id="pane-demo">
+      <div class="demo-controls">
+        <button class="btn btn-primary" id="playBtn">▶ Start live demo</button>
+        <button class="btn btn-ghost" id="stepBtn">Step once</button>
+        <div class="speed-group">
+          <span style="font-size:11.5px;color:var(--text-muted)">PACE</span>
+          <button class="speed-btn" data-sec="8">Calm · 8s</button>
+          <button class="speed-btn active" data-sec="4">Normal · 4s</button>
+          <button class="speed-btn" data-sec="1.5">Rapid · 1.5s</button>
+          <div class="speed-custom">
+            <input type="number" id="customSec" min="0.5" step="0.5" placeholder="4">
+            <span>s custom</span>
+          </div>
+        </div>
+      </div>
+      <p class="api-note" style="margin-top:12px">Simulated readings, calibrated to real sensor ranges from the GPVS-Faults dataset. Diagnosis logic here mirrors the trained model's decision boundaries for demo purposes — the deployed system uses the actual trained Random Forest via the API.</p>
+    </div>
+
+    <div class="pane" id="pane-manual">
+      <div class="manual-grid" id="manualGrid"></div>
+      <button class="btn btn-primary" id="analyzeBtn">Analyze reading</button>
+    </div>
+
+    <div class="pane" id="pane-api">
+      <div class="api-row">
+        <input type="text" id="apiUrl" placeholder="http://localhost:5000" value="http://localhost:5000">
+        <button class="btn btn-primary" id="connectBtn">Connect &amp; start polling</button>
+      </div>
+      <p class="api-note">Connects to your running <code class="mono">api.py</code> instance and shows real model predictions instead of the simulation. Requires the API to be reachable from your browser (CORS-enabled on localhost by default).</p>
+    </div>
+  </div>
+
+  <footer>
+    <div class="chips">
+      <span class="chip">Random Forest · 91.97% acc</span>
+      <span class="chip">Python / Flask</span>
+      <span class="chip">Gemini LLM reports</span>
+      <span class="chip">GPVS-Faults dataset</span>
+    </div>
+    <div>Wardline — a systems project by <a href="#">systemwithkiki</a></div>
+  </footer>
+</div>
+
+<script>
+// ---------- Reference stats (from the real fitted scaler — GPVS-Faults data) ----------
+const MEAN = {Ipv:1.894, Vpv:89.014, Vdc:140.744, ia:-0.02, ib:0.015, ic:-0.039, va:0.893, vb:0.465, vc:1.351};
+const SCALE = {Ipv:0.411, Vpv:19.254, Vdc:30.01, ia:0.637, ib:0.651, ic:0.637, va:109.862, vb:109.948, vc:109.626};
+const FEATURE_ORDER = ['Ipv','Vpv','Vdc','ia','ib','ic','va','vb','vc'];
+const CLASSES = ['Normal','PV Array Fault','Inverter Fault','Grid Anomaly','Sensor Fault'];
+
+const STRATEGIES = {
+  'Normal':          {mode:'Optimal',      action:'Aggressive battery use. Maximize solar utilisation. Minimize grid import.', charge:1.0, discharge:1.0, tol:0.3},
+  'PV Array Fault':  {mode:'Conservative',  action:'Reduce battery cycling. Rely more on grid while PV output is degraded.', charge:0.5, discharge:0.4, tol:0.6},
+  'Inverter Fault':  {mode:'Safe',          action:'Halt non-essential discharge. Isolate inverter output until inspected.', charge:0.2, discharge:0.1, tol:0.9},
+  'Grid Anomaly':    {mode:'Island',        action:'Disconnect from grid tie. Run on battery + PV only until grid stabilizes.', charge:0.6, discharge:0.9, tol:0.05},
+  'Sensor Fault':    {mode:'Grid-Priority',  action:'Distrust local readings. Prioritize grid supply until sensor is verified.', charge:0.3, discharge:0.3, tol:0.7},
+};
+
+const NODE_MAP = {
+  'Normal': null,
+  'PV Array Fault': 'node-pv',
+  'Inverter Fault': 'node-inverter',
+  'Grid Anomaly': 'node-grid',
+  'Sensor Fault': 'node-sensor',
+};
+
+let history = [];
+let running = false;
+let timer = null;
+let speedSec = 4;
+
+function gauss(mean, std){
+  let u=0,v=0; while(u===0)u=Math.random(); while(v===0)v=Math.random();
+  return mean + std*Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+}
+
+function generateReading(forceFault){
+  const r = {};
+  FEATURE_ORDER.forEach(k => r[k] = gauss(MEAN[k], SCALE[k]*0.35));
+  let fault = forceFault;
+  if(!fault){
+    const roll = Math.random();
+    if(roll < 0.55) fault = 'Normal';
+    else if(roll < 0.68) fault = 'PV Array Fault';
+    else if(roll < 0.80) fault = 'Inverter Fault';
+    else if(roll < 0.91) fault = 'Grid Anomaly';
+    else fault = 'Sensor Fault';
+  }
+  if(fault === 'PV Array Fault') r.Ipv *= 0.3;
+  if(fault === 'Inverter Fault') r.ia += 3.0;
+  if(fault === 'Grid Anomaly') { r.va = r.va*5 + 140; r.vb = r.vb*0.15; r.vc = r.vc*2.5 - 110; }
+  if(fault === 'Sensor Fault') r.ic += (Math.random()>0.5 ? 9 : -9);
+  return {reading:r, trueFault:fault};
+}
+
+function classify(r){
+  const pvPower = r.Ipv * r.Vpv;
+  const iImb = stdev([r.ia, r.ib, r.ic]);
+  const vImb = stdev([r.va, r.vb, r.vc]);
+
+  const scores = {'Normal':0.15,'PV Array Fault':0,'Inverter Fault':0,'Grid Anomaly':0,'Sensor Fault':0};
+  if(pvPower < MEAN.Ipv*MEAN.Vpv*0.6) scores['PV Array Fault'] += 0.75;
+  if(vImb > 66) scores['Grid Anomaly'] += 0.8;
+  if(iImb > 3.0) scores['Sensor Fault'] += 0.85;
+  else if(iImb > 1.0) scores['Inverter Fault'] += 0.7;
+
+  let best='Normal', bestScore=scores['Normal'];
+  for(const k in scores){ if(scores[k]>bestScore){ best=k; bestScore=scores[k]; } }
+  const total = Object.values(scores).reduce((a,b)=>a+Math.max(b,0.05),0);
+  const probs = {};
+  for(const k in scores) probs[k] = Math.max(scores[k],0.05)/total;
+  const conf = Math.round(probs[best]*100);
+  return {fault:best, confidence:Math.min(conf,97), probs, pvPower, iImb, vImb};
+}
+
+function stdev(arr){
+  const m = arr.reduce((a,b)=>a+b,0)/arr.length;
+  return Math.sqrt(arr.reduce((a,b)=>a+(b-m)**2,0)/arr.length);
+}
+
+function render(reading, result){
+  const isNormal = result.fault === 'Normal';
+  document.getElementById('faultName').textContent = result.fault;
+  document.getElementById('faultName').className = 'fault-name ' + (isNormal ? 'ok':'bad');
+  document.getElementById('faultMeta').textContent = 'confidence ' + result.confidence + '%';
+  document.getElementById('confFill').style.width = result.confidence + '%';
+  document.getElementById('confFill').style.background = isNormal ? 'var(--green)' : 'var(--amber)';
+
+  document.getElementById('statusDot').className = 'dot ' + (isNormal ? 'on':'fault');
+  document.getElementById('statusText').textContent = running ? (isNormal ? 'Live — nominal' : 'Live — fault detected') : 'Paused — showing example reading';
+
+  const probList = document.getElementById('probList');
+  probList.innerHTML = '';
+  CLASSES.forEach(c=>{
+    const pct = Math.round((result.probs[c]||0)*100);
+    const row = document.createElement('div');
+    row.className='prob-row';
+    row.innerHTML = `<span class="lbl">${c}</span><span class="track"><span class="fill" style="width:${pct}%"></span></span><span class="val">${pct}%</span>`;
+    probList.appendChild(row);
+  });
+
+  const strat = STRATEGIES[result.fault];
+  document.getElementById('stratMode').textContent = strat.mode;
+  document.getElementById('stratAction').textContent = strat.action;
+  document.getElementById('chargeRate').textContent = strat.charge.toFixed(1);
+  document.getElementById('dischargeRate').textContent = strat.discharge.toFixed(1);
+  document.getElementById('gridTol').textContent = strat.tol.toFixed(2);
+
+  const sg = document.getElementById('sensorGrid');
+  sg.innerHTML = '';
+  FEATURE_ORDER.forEach(k=>{
+    const item = document.createElement('div');
+    item.className='sensor-item';
+    item.innerHTML = `<span class="k">${k}</span><span>${reading[k].toFixed(2)}</span>`;
+    sg.appendChild(item);
+  });
+
+  document.querySelectorAll('.sld-box.active, .sld-node.active').forEach(el=>el.classList.remove('active'));
+  const nodeId = NODE_MAP[result.fault];
+  if(nodeId){
+    document.querySelectorAll('#'+nodeId+' .sld-box, #'+nodeId+' .sld-node').forEach(el=>el.classList.add('active'));
+  }
+
+  history.push(result.fault);
+  if(history.length>60) history.shift();
+  renderTimeline();
+}
+
+function renderTimeline(){
+  const tl = document.getElementById('timeline');
+  tl.innerHTML='';
+  history.forEach(f=>{
+    const tick = document.createElement('div');
+    tick.className='tick';
+    tick.style.height = f==='Normal' ? '30%' : '100%';
+    tick.style.background = f==='Normal' ? 'var(--green-dim)' : (f==='Sensor Fault'?'var(--amber)':'var(--red)');
+    tl.appendChild(tick);
+  });
+  document.getElementById('historyCount').textContent = history.length + ' readings';
+}
+
+function tick(){
+  const {reading} = generateReading();
+  const result = classify(reading);
+  render(reading, result);
+}
+
+// initial calm state
+(function initExample(){
+  const reading = {Ipv:2.24, Vpv:90.6, Vdc:148.5, ia:-0.02, ib:0.01, ic:-0.03, va:1.1, vb:0.4, vc:1.2};
+  render(reading, classify(reading));
+})();
+
+document.getElementById('playBtn').addEventListener('click', ()=>{
+  running = !running;
+  document.getElementById('playBtn').textContent = running ? '⏸ Pause live demo' : '▶ Start live demo';
+  if(running){ tick(); timer = setInterval(tick, speedSec*1000); }
+  else { clearInterval(timer); document.getElementById('statusText').textContent='Paused — showing last reading'; }
+});
+document.getElementById('stepBtn').addEventListener('click', ()=>{ if(!running) tick(); });
+
+document.querySelectorAll('.speed-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.speed-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    speedSec = parseFloat(btn.dataset.sec);
+    document.getElementById('customSec').value='';
+    if(running){ clearInterval(timer); timer = setInterval(tick, speedSec*1000); }
+  });
+});
+document.getElementById('customSec').addEventListener('change', (e)=>{
+  const v = parseFloat(e.target.value);
+  if(v && v>=0.5){
+    document.querySelectorAll('.speed-btn').forEach(b=>b.classList.remove('active'));
+    speedSec = v;
+    if(running){ clearInterval(timer); timer = setInterval(tick, speedSec*1000); }
+  }
+});
+
+// tabs
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.pane').forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('pane-'+tab.dataset.pane).classList.add('active');
+  });
+});
+
+// manual mode
+const manualGrid = document.getElementById('manualGrid');
+FEATURE_ORDER.forEach(k=>{
+  const f = document.createElement('div');
+  f.className='field';
+  f.innerHTML = `<label>${k}</label><input type="number" step="0.01" id="m_${k}" value="${MEAN[k].toFixed(2)}">`;
+  manualGrid.appendChild(f);
+});
+document.getElementById('analyzeBtn').addEventListener('click', ()=>{
+  const reading = {};
+  FEATURE_ORDER.forEach(k=> reading[k] = parseFloat(document.getElementById('m_'+k).value) || 0);
+  if(running){ running=false; clearInterval(timer); document.getElementById('playBtn').textContent='▶ Start live demo'; }
+  render(reading, classify(reading));
+  document.querySelector('[data-pane="demo"]').click();
+});
+
+// live API mode
+document.getElementById('connectBtn').addEventListener('click', async ()=>{
+  const base = document.getElementById('apiUrl').value.replace(/\/$/,'');
+  const btn = document.getElementById('connectBtn');
+  btn.textContent = 'Connecting…';
+  try{
+    const health = await fetch(base+'/health', {mode:'cors'});
+    if(!health.ok) throw new Error('unreachable');
+    btn.textContent = '✓ Connected — polling every 4s';
+    if(running){ running=false; clearInterval(timer); document.getElementById('playBtn').textContent='▶ Start live demo'; }
+    if(timer) clearInterval(timer);
+    timer = setInterval(async ()=>{
+      const {reading} = generateReading();
+      try{
+        const resp = await fetch(base+'/predict', {method:'POST', mode:'cors', headers:{'Content-Type':'application/json'}, body:JSON.stringify(reading)});
+        const data = await resp.json();
+        const probs = {}; CLASSES.forEach(c=> probs[c] = (data.all_probabilities[c]||0)/100);
+        render(reading, {fault:data.fault_detected, confidence:Math.round(data.confidence_pct), probs});
+      }catch(e){ /* keep last good frame */ }
+    }, 4000);
+  }catch(e){
+    btn.textContent = 'Could not reach API — check it is running';
+    setTimeout(()=> btn.textContent = 'Connect & start polling', 2500);
+  }
+});
+</script>
+</body>
+</html>

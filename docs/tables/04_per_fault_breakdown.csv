@@ -1,0 +1,6 @@
+Fault Type,Grid (Aware),Grid (Unaware),Reduction (%),Avg SoC (%),Cost Saving ($)
+Grid_Anomaly,0.0388,0.0388,0.0,88.6,0.0
+Inverter_Fault,0.1811,0.1811,0.0,89.0,0.0
+Normal,0.1105,0.1105,0.0,89.4,0.0
+PV_Array_Fault,0.0,0.0,0.0,87.0,0.0
+Sensor_Fault,0.3207,0.3207,0.0,88.6,0.0

@@ -1,0 +1,3 @@
+Strategy,Total Grid Import,Total Energy Cost ($),Avg Battery SoC (%),SoC Std Dev,Total Curtailed
+Fault-Unaware (Baseline),182.9273,0.007622,88.48,0.0923,43954.92
+Fault-Aware (Proposed),129.4158,0.005392,88.52,0.0899,43959.9243
